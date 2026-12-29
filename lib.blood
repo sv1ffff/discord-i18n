@@ -1,0 +1,378 @@
+namespace discord_i18n
+
+/// A language this package can translate into.
+///
+/// Discord accepts 32 locales for command localization. Arabic is not one of
+/// them, so it lives here as a first-class locale that is never sent to
+/// Discord as a localization key. See `Locale.discord_key`.
+@derive(Copy, Eq, Show)
+pub enum Locale {
+    Ar,
+    Bg,
+    Cs,
+    Da,
+    De,
+    El,
+    EnGb,
+    EnUs,
+    Es419,
+    EsEs,
+    Fi,
+    Fr,
+    Hi,
+    Hr,
+    Hu,
+    Id,
+    It,
+    Ja,
+    Ko,
+    Lt,
+    Nl,
+    No,
+    Pl,
+    PtBr,
+    Ro,
+    Ru,
+    SvSe,
+    Th,
+    Tr,
+    Uk,
+    Vi,
+    ZhCn,
+    ZhTw,
+}
+
+/// How many things there are, in the categories CLDR defines.
+@derive(Copy, Eq, Show)
+pub enum Plural {
+    Zero,
+    One,
+    Two,
+    Few,
+    Many,
+    Other,
+}
+
+/// The code Discord uses for this locale, such as "en-US".
+pub fn Locale.code(l: Locale) -> str {
+    match l {
+        Locale.Ar => "ar",
+        Locale.Bg => "bg",
+        Locale.Cs => "cs",
+        Locale.Da => "da",
+        Locale.De => "de",
+        Locale.El => "el",
+        Locale.EnGb => "en-GB",
+        Locale.EnUs => "en-US",
+        Locale.Es419 => "es-419",
+        Locale.EsEs => "es-ES",
+        Locale.Fi => "fi",
+        Locale.Fr => "fr",
+        Locale.Hi => "hi",
+        Locale.Hr => "hr",
+        Locale.Hu => "hu",
+        Locale.Id => "id",
+        Locale.It => "it",
+        Locale.Ja => "ja",
+        Locale.Ko => "ko",
+        Locale.Lt => "lt",
+        Locale.Nl => "nl",
+        Locale.No => "no",
+        Locale.Pl => "pl",
+        Locale.PtBr => "pt-BR",
+        Locale.Ro => "ro",
+        Locale.Ru => "ru",
+        Locale.SvSe => "sv-SE",
+        Locale.Th => "th",
+        Locale.Tr => "tr",
+        Locale.Uk => "uk",
+        Locale.Vi => "vi",
+        Locale.ZhCn => "zh-CN",
+        Locale.ZhTw => "zh-TW",
+    }
+}
+
+/// Read a Discord locale code. Unknown codes give `.None`, so a new Discord
+/// locale degrades to the default instead of failing.
+pub fn Locale.from_code(code: str) -> Option<Locale> {
+    match code {
+        "ar" => .Some(Locale.Ar),
+        "bg" => .Some(Locale.Bg),
+        "cs" => .Some(Locale.Cs),
+        "da" => .Some(Locale.Da),
+        "de" => .Some(Locale.De),
+        "el" => .Some(Locale.El),
+        "en-GB" => .Some(Locale.EnGb),
+        "en-US" => .Some(Locale.EnUs),
+        "es-419" => .Some(Locale.Es419),
+        "es-ES" => .Some(Locale.EsEs),
+        "fi" => .Some(Locale.Fi),
+        "fr" => .Some(Locale.Fr),
+        "hi" => .Some(Locale.Hi),
+        "hr" => .Some(Locale.Hr),
+        "hu" => .Some(Locale.Hu),
+        "id" => .Some(Locale.Id),
+        "it" => .Some(Locale.It),
+        "ja" => .Some(Locale.Ja),
+        "ko" => .Some(Locale.Ko),
+        "lt" => .Some(Locale.Lt),
+        "nl" => .Some(Locale.Nl),
+        "no" => .Some(Locale.No),
+        "pl" => .Some(Locale.Pl),
+        "pt-BR" => .Some(Locale.PtBr),
+        "ro" => .Some(Locale.Ro),
+        "ru" => .Some(Locale.Ru),
+        "sv-SE" => .Some(Locale.SvSe),
+        "th" => .Some(Locale.Th),
+        "tr" => .Some(Locale.Tr),
+        "uk" => .Some(Locale.Uk),
+        "vi" => .Some(Locale.Vi),
+        "zh-CN" => .Some(Locale.ZhCn),
+        "zh-TW" => .Some(Locale.ZhTw),
+        _ => .None,
+    }
+}
+
+/// The key to use in a Discord localization dictionary.
+///
+/// `.None` means Discord has no locale for this language, so it cannot appear
+/// in `name_localizations`. Arabic is the case that matters: Discord has no
+/// Arabic locale, so an Arabic speaker's `interaction.locale` never says "ar"
+/// and the language has to be stored per user or per guild instead.
+pub fn Locale.discord_key(l: Locale) -> Option<str> {
+    if l is .Ar {
+        return .None
+    }
+    .Some(l.code())
+}
+
+/// Discord's built-in fallback for command localization. Everything else
+/// falls straight to the default.
+pub fn Locale.fallback(l: Locale) -> Option<Locale> {
+    match l {
+        Locale.EnUs => .Some(Locale.EnGb),
+        Locale.EnGb => .Some(Locale.EnUs),
+        Locale.Es419 => .Some(Locale.EsEs),
+        _ => .None,
+    }
+}
+
+/// Whether text in this language reads right to left.
+pub fn Locale.is_rtl(l: Locale) -> bool {
+    l is .Ar
+}
+
+/// The language's name in English, for logs and admin screens.
+pub fn Locale.english_name(l: Locale) -> str {
+    match l {
+        Locale.Ar => "Arabic",
+        Locale.Bg => "Bulgarian",
+        Locale.Cs => "Czech",
+        Locale.Da => "Danish",
+        Locale.De => "German",
+        Locale.El => "Greek",
+        Locale.EnGb => "English, UK",
+        Locale.EnUs => "English, US",
+        Locale.Es419 => "Spanish, Latin America",
+        Locale.EsEs => "Spanish",
+        Locale.Fi => "Finnish",
+        Locale.Fr => "French",
+        Locale.Hi => "Hindi",
+        Locale.Hr => "Croatian",
+        Locale.Hu => "Hungarian",
+        Locale.Id => "Indonesian",
+        Locale.It => "Italian",
+        Locale.Ja => "Japanese",
+        Locale.Ko => "Korean",
+        Locale.Lt => "Lithuanian",
+        Locale.Nl => "Dutch",
+        Locale.No => "Norwegian",
+        Locale.Pl => "Polish",
+        Locale.PtBr => "Portuguese, Brazil",
+        Locale.Ro => "Romanian",
+        Locale.Ru => "Russian",
+        Locale.SvSe => "Swedish",
+        Locale.Th => "Thai",
+        Locale.Tr => "Turkish",
+        Locale.Uk => "Ukrainian",
+        Locale.Vi => "Vietnamese",
+        Locale.ZhCn => "Chinese, China",
+        Locale.ZhTw => "Chinese, Taiwan",
+    }
+}
+
+/// The language's name in the language itself, for a language picker.
+pub fn Locale.native_name(l: Locale) -> str {
+    match l {
+        Locale.Ar => "العربية",
+        Locale.Bg => "български",
+        Locale.Cs => "Čeština",
+        Locale.Da => "Dansk",
+        Locale.De => "Deutsch",
+        Locale.El => "Ελληνικά",
+        Locale.EnGb => "English, UK",
+        Locale.EnUs => "English, US",
+        Locale.Es419 => "Español, LATAM",
+        Locale.EsEs => "Español",
+        Locale.Fi => "Suomi",
+        Locale.Fr => "Français",
+        Locale.Hi => "हिन्दी",
+        Locale.Hr => "Hrvatski",
+        Locale.Hu => "Magyar",
+        Locale.Id => "Bahasa Indonesia",
+        Locale.It => "Italiano",
+        Locale.Ja => "日本語",
+        Locale.Ko => "한국어",
+        Locale.Lt => "Lietuviškai",
+        Locale.Nl => "Nederlands",
+        Locale.No => "Norsk",
+        Locale.Pl => "Polski",
+        Locale.PtBr => "Português do Brasil",
+        Locale.Ro => "Română",
+        Locale.Ru => "Pусский",
+        Locale.SvSe => "Svenska",
+        Locale.Th => "ไทย",
+        Locale.Tr => "Türkçe",
+        Locale.Uk => "Українська",
+        Locale.Vi => "Tiếng Việt",
+        Locale.ZhCn => "中文",
+        Locale.ZhTw => "繁體中文",
+    }
+}
+
+/// Every locale this package knows, in code order.
+pub fn Locale.all() -> Vec<Locale> {
+    let out = Vec.new<Locale>()
+    out.push(Locale.Ar)
+    out.push(Locale.Bg)
+    out.push(Locale.Cs)
+    out.push(Locale.Da)
+    out.push(Locale.De)
+    out.push(Locale.El)
+    out.push(Locale.EnGb)
+    out.push(Locale.EnUs)
+    out.push(Locale.Es419)
+    out.push(Locale.EsEs)
+    out.push(Locale.Fi)
+    out.push(Locale.Fr)
+    out.push(Locale.Hi)
+    out.push(Locale.Hr)
+    out.push(Locale.Hu)
+    out.push(Locale.Id)
+    out.push(Locale.It)
+    out.push(Locale.Ja)
+    out.push(Locale.Ko)
+    out.push(Locale.Lt)
+    out.push(Locale.Nl)
+    out.push(Locale.No)
+    out.push(Locale.Pl)
+    out.push(Locale.PtBr)
+    out.push(Locale.Ro)
+    out.push(Locale.Ru)
+    out.push(Locale.SvSe)
+    out.push(Locale.Th)
+    out.push(Locale.Tr)
+    out.push(Locale.Uk)
+    out.push(Locale.Vi)
+    out.push(Locale.ZhCn)
+    out.push(Locale.ZhTw)
+    out
+}
+
+/// The locale for a language tag such as "ar-EG", ignoring the region when
+/// the language is one we know. Useful for a stored preference.
+pub fn Locale.from_tag(tag: str) -> Option<Locale> {
+    let base = tag.split("-")[0]
+    match base {
+        "ar" => .Some(Locale.Ar),
+        "bg" => .Some(Locale.Bg),
+        "cs" => .Some(Locale.Cs),
+        "da" => .Some(Locale.Da),
+        "de" => .Some(Locale.De),
+        "el" => .Some(Locale.El),
+        "en" => if tag == "en-GB" { .Some(Locale.EnGb) } else { .Some(Locale.EnUs) },
+        "es" => if tag == "es-419" { .Some(Locale.Es419) } else { .Some(Locale.EsEs) },
+        "fi" => .Some(Locale.Fi),
+        "fr" => .Some(Locale.Fr),
+        "hi" => .Some(Locale.Hi),
+        "hr" => .Some(Locale.Hr),
+        "hu" => .Some(Locale.Hu),
+        "id" => .Some(Locale.Id),
+        "it" => .Some(Locale.It),
+        "ja" => .Some(Locale.Ja),
+        "ko" => .Some(Locale.Ko),
+        "lt" => .Some(Locale.Lt),
+        "nl" => .Some(Locale.Nl),
+        "no" => .Some(Locale.No),
+        "pl" => .Some(Locale.Pl),
+        "pt" => .Some(Locale.PtBr),
+        "ro" => .Some(Locale.Ro),
+        "ru" => .Some(Locale.Ru),
+        "sv" => .Some(Locale.SvSe),
+        "th" => .Some(Locale.Th),
+        "tr" => .Some(Locale.Tr),
+        "uk" => .Some(Locale.Uk),
+        "vi" => .Some(Locale.Vi),
+        "zh" => if tag == "zh-TW" || tag == "zh-HK" { .Some(Locale.ZhTw) } else { .Some(Locale.ZhCn) },
+        _ => .None,
+    }
+}
+
+/// The plural category this locale uses for `n`.
+///
+/// Arabic has all six categories and is the reason this exists. Russian,
+/// Ukrainian, Polish and French get their own rules. Every other locale in
+/// the list uses the English one-or-other rule, which is right for most of
+/// them and wrong for a few; the README says so.
+pub fn Locale.plural_of(l: Locale, n: i64) -> Plural {
+    let count = if n < 0 { -n } else { n }
+    if count == 0 {
+        return match l {
+            Locale.Ar => Plural.Zero,
+            Locale.Fr => Plural.One,
+            _ => Plural.Other,
+        }
+    }
+    if count == 1 {
+        return Plural.One
+    }
+    if l is .Ar {
+        if count == 2 {
+            return Plural.Two
+        }
+        let rest = count % 100
+        if rest >= 3 && rest <= 10 {
+            return Plural.Few
+        }
+        if rest >= 11 && rest <= 99 {
+            return Plural.Many
+        }
+        return Plural.Other
+    }
+    if l is .Ru || l is .Uk {
+        let last = count % 10
+        let rest = count % 100
+        if last == 1 && rest != 11 {
+            return Plural.One
+        }
+        if last >= 2 && last <= 4 && (rest < 12 || rest > 14) {
+            return Plural.Few
+        }
+        return Plural.Many
+    }
+    if l is .Pl {
+        let last = count % 10
+        let rest = count % 100
+        if last >= 2 && last <= 4 && (rest < 12 || rest > 14) {
+            return Plural.Few
+        }
+        return Plural.Many
+    }
+    if count == 2 {
+        return match l {
+            Locale.Fr => Plural.Other,
+            _ => Plural.Other,
+        }
+    }
+    Plural.Other
+}

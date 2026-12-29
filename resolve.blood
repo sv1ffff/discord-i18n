@@ -1,0 +1,86 @@
+namespace discord_i18n
+
+/// What the bot remembers about language.
+///
+/// `user` is what someone picked with a language command. `guild` is the
+/// server's own choice. `default` is what you fall back to, and it should be
+/// a language your catalog actually has.
+@derive(Copy, Eq, Show)
+pub struct Prefs {
+    pub user: Option<Locale> = .None,
+    pub guild: Option<Locale> = .None,
+    pub default: Locale,
+}
+
+/// What Discord tells you about the interaction you are answering.
+@derive(Copy, Eq, Show)
+pub struct Interaction {
+    /// The language the person has their Discord client in.
+    pub locale: Option<Locale> = .None,
+    /// The server's preferred language.
+    pub guild_locale: Option<Locale> = .None,
+}
+
+/// Read the two locale fields off an interaction payload.
+///
+/// Discord sends `locale` and `guild_locale` as strings and leaves either one
+/// out, so empty or unknown values become `.None` rather than an error.
+pub fn Interaction.from_codes(locale: str, guild_locale: str) -> Interaction {
+    Interaction {
+        locale: Locale.from_code(locale),
+        guild_locale: Locale.from_code(guild_locale),
+    }
+}
+
+/// The language to answer this interaction in.
+///
+/// The order is: what the person chose, then what the server chose, then the
+/// person's Discord language, then the server's language, then your default.
+/// Each candidate gets Discord's own fallback before it is skipped, so an
+/// `en-US` speaker still reads an `en-GB` only translation.
+///
+/// This is the function that makes Arabic possible at all: Discord has no
+/// Arabic locale, so `locale` never says Arabic and the stored choice is the
+/// only way to know.
+pub fn resolve(c: Catalog, prefs: Prefs, ctx: Interaction) -> Locale {
+    let order = Vec.new<Option<Locale>>()
+    order.push(prefs.user)
+    order.push(prefs.guild)
+    order.push(ctx.locale)
+    order.push(ctx.guild_locale)
+    for cand in order {
+        if cand is .Some(l) {
+            if c.covers(l) {
+                return l
+            }
+            if l.fallback() is .Some(f) {
+                if c.covers(f) {
+                    return f
+                }
+            }
+        }
+    }
+    prefs.default
+}
+
+/// Whether the answer came from a choice someone made, rather than from
+/// Discord's guess. Useful to decide whether to show a hint about a language
+/// command.
+pub fn is_explicit(prefs: Prefs, ctx: Interaction, picked: Locale) -> bool {
+    if prefs.user is .Some(u) {
+        if u == picked {
+            return true
+        }
+    }
+    if prefs.guild is .Some(g) {
+        if g == picked {
+            return true
+        }
+    }
+    if ctx.locale is .Some(l) {
+        if l == picked {
+            return false
+        }
+    }
+    false
+}

@@ -1,0 +1,322 @@
+namespace discord_i18n
+
+test "every locale has a stable code and reads back" {
+    assert Locale.all().len() == 33
+    for l in Locale.all() {
+        assert Locale.from_code(l.code()) == .Some(l)
+    }
+}
+
+test "the discord codes are the ones discord documents" {
+    assert Locale.EnUs.code() == "en-US"
+    assert Locale.EnGb.code() == "en-GB"
+    assert Locale.Es419.code() == "es-419"
+    assert Locale.PtBr.code() == "pt-BR"
+    assert Locale.SvSe.code() == "sv-SE"
+    assert Locale.ZhCn.code() == "zh-CN"
+    assert Locale.ZhTw.code() == "zh-TW"
+    assert Locale.No.code() == "no"
+    assert Locale.from_code("xx") == .None
+    assert Locale.from_code("") == .None
+}
+
+test "arabic exists but discord has no key for it" {
+    assert Locale.Ar.code() == "ar"
+    assert Locale.Ar.discord_key() == .None
+    assert Locale.EnUs.discord_key() == .Some("en-US")
+    assert Locale.Ar.is_rtl()
+    assert !Locale.EnUs.is_rtl()
+    assert !Locale.Fr.is_rtl()
+}
+
+test "the fallback table is exactly what discord documents" {
+    assert Locale.EnUs.fallback() == .Some(Locale.EnGb)
+    assert Locale.EnGb.fallback() == .Some(Locale.EnUs)
+    assert Locale.Es419.fallback() == .Some(Locale.EsEs)
+    assert Locale.De.fallback() == .None
+    assert Locale.Ar.fallback() == .None
+    assert Locale.Fr.fallback() == .None
+}
+
+test "a language tag loses its region" {
+    assert Locale.from_tag("ar-EG") == .Some(Locale.Ar)
+    assert Locale.from_tag("en") == .Some(Locale.EnUs)
+    assert Locale.from_tag("en-GB") == .Some(Locale.EnGb)
+    assert Locale.from_tag("es-419") == .Some(Locale.Es419)
+    assert Locale.from_tag("pt-PT") == .Some(Locale.PtBr)
+    assert Locale.from_tag("zh-HK") == .Some(Locale.ZhTw)
+    assert Locale.from_tag("tlh") == .None
+}
+
+test "arabic plural picks all six categories" {
+    assert Locale.Ar.plural_of(0) == Plural.Zero
+    assert Locale.Ar.plural_of(1) == Plural.One
+    assert Locale.Ar.plural_of(2) == Plural.Two
+    assert Locale.Ar.plural_of(3) == Plural.Few
+    assert Locale.Ar.plural_of(10) == Plural.Few
+    assert Locale.Ar.plural_of(11) == Plural.Many
+    assert Locale.Ar.plural_of(99) == Plural.Many
+    assert Locale.Ar.plural_of(100) == Plural.Other
+    assert Locale.Ar.plural_of(103) == Plural.Few
+    assert Locale.Ar.plural_of(111) == Plural.Many
+    assert Locale.Ar.plural_of(202) == Plural.Other
+}
+
+test "english and french plurals" {
+    assert Locale.EnUs.plural_of(1) == Plural.One
+    assert Locale.EnUs.plural_of(0) == Plural.Other
+    assert Locale.EnUs.plural_of(2) == Plural.Other
+    assert Locale.Fr.plural_of(0) == Plural.One
+    assert Locale.Fr.plural_of(1) == Plural.One
+    assert Locale.Fr.plural_of(2) == Plural.Other
+}
+
+test "russian and polish plurals" {
+    assert Locale.Ru.plural_of(1) == Plural.One
+    assert Locale.Ru.plural_of(2) == Plural.Few
+    assert Locale.Ru.plural_of(5) == Plural.Many
+    assert Locale.Ru.plural_of(11) == Plural.Many
+    assert Locale.Ru.plural_of(21) == Plural.One
+    assert Locale.Pl.plural_of(1) == Plural.One
+    assert Locale.Pl.plural_of(3) == Plural.Few
+    assert Locale.Pl.plural_of(13) == Plural.Many
+}
+
+test "arabic digits convert both ways and leave the rest alone" {
+    assert to_arabic_digits("2026") == "\u{662}\u{660}\u{662}\u{666}"
+    assert to_ascii_digits("\u{662}\u{660}\u{662}\u{666}") == "2026"
+    assert to_arabic_digits("v2 beta") == "v\u{662} beta"
+    assert to_ascii_digits("no digits") == "no digits"
+    assert to_arabic_digits("") == ""
+}
+
+test "right to left text is detected" {
+    assert has_rtl("\u{645}\u{631}\u{62d}\u{628}\u{627}")
+    assert !has_rtl("hello")
+    assert has_rtl("hello \u{645}\u{631}\u{62d}\u{628}\u{627}")
+    assert !has_rtl("")
+}
+
+test "isolation wraps text in the right controls" {
+    assert isolate_rtl("x") == "\u{2067}x\u{2069}"
+    assert isolate_ltr("x") == "\u{2066}x\u{2069}"
+    assert isolate_auto("x") == "\u{2068}x\u{2069}"
+}
+
+test "a catalog renders and fills arguments" {
+    let c = Catalog.new(Locale.EnUs)
+    c.set(Locale.EnUs, "greet", "hello {name}")
+    c.set(Locale.Ar, "greet", "\u{627}\u{647}\u{644}\u{627} {name}")
+    let args = Vec.new<Arg>()
+    args.push(Arg.of("name", "saif"))
+    assert c.render(Locale.EnUs, "greet", args) == "hello saif"
+    assert c.render(Locale.Ar, "greet", args) == "\u{627}\u{647}\u{644}\u{627} saif"
+}
+
+test "an unknown placeholder stays visible" {
+    let c = Catalog.new(Locale.EnUs)
+    c.set(Locale.EnUs, "greet", "hello {name} and {other}")
+    let args = Vec.new<Arg>()
+    args.push(Arg.of("name", "saif"))
+    assert c.render(Locale.EnUs, "greet", args) == "hello saif and {other}"
+}
+
+test "a missing key shows the key instead of nothing" {
+    let c = Catalog.new(Locale.EnUs)
+    assert c.text(Locale.EnUs, "nope") == "nope"
+    assert c.lookup(Locale.EnUs, "nope") == .None
+}
+
+test "a missing translation falls back the way discord does" {
+    let c = Catalog.new(Locale.EnUs)
+    c.set(Locale.EnGb, "colour", "colour")
+    assert c.lookup(Locale.EnUs, "colour") == .Some("colour")
+    c.set(Locale.EnUs, "colour", "color")
+    assert c.lookup(Locale.EnUs, "colour") == .Some("color")
+    assert c.lookup(Locale.Es419, "colour") == .Some("color")
+}
+
+test "the catalog default is the last resort" {
+    let c = Catalog.new(Locale.EnUs)
+    c.set(Locale.EnUs, "hi", "hi")
+    assert c.text(Locale.De, "hi") == "hi"
+    assert c.text(Locale.Ar, "hi") == "hi"
+}
+
+test "covers only reports languages that have something" {
+    let c = Catalog.new(Locale.EnUs)
+    c.set(Locale.EnUs, "hi", "hi")
+    assert c.covers(Locale.EnUs)
+    assert !c.covers(Locale.Ar)
+    assert !c.covers(Locale.De)
+}
+
+test "arabic plural messages pick the right word" {
+    let c = Catalog.new(Locale.EnUs)
+    c.set_forms(Locale.Ar, "files", Forms {
+        zero: "\u{644}\u{627} \u{645}\u{644}\u{641}",
+        one: "\u{645}\u{644}\u{641} \u{648}\u{627}\u{62d}\u{62f}",
+        two: "\u{645}\u{644}\u{641}\u{627}\u{646}",
+        few: "{n} \u{645}\u{644}\u{641}\u{627}\u{62a}",
+        many: "{n} \u{645}\u{644}\u{641}",
+        other: "{n} \u{645}\u{644}\u{641}",
+    })
+    let none = Vec.new<Arg>()
+    assert c.render_plural(Locale.Ar, "files", 0, none) == "\u{644}\u{627} \u{645}\u{644}\u{641}"
+    assert c.render_plural(Locale.Ar, "files", 1, none) == "\u{645}\u{644}\u{641} \u{648}\u{627}\u{62d}\u{62f}"
+    assert c.render_plural(Locale.Ar, "files", 2, none) == "\u{645}\u{644}\u{641}\u{627}\u{646}"
+    assert c.render_plural(Locale.Ar, "files", 3, none) == "3 \u{645}\u{644}\u{641}\u{627}\u{62a}"
+    assert c.render_plural(Locale.Ar, "files", 11, none) == "11 \u{645}\u{644}\u{641}"
+}
+
+test "a language with one form still renders counts" {
+    let c = Catalog.new(Locale.EnUs)
+    c.set_forms(Locale.EnUs, "files", Forms {
+        one: "{n} file",
+        other: "{n} files",
+    })
+    let none = Vec.new<Arg>()
+    assert c.render_plural(Locale.EnUs, "files", 1, none) == "1 file"
+    assert c.render_plural(Locale.EnUs, "files", 7, none) == "7 files"
+}
+
+test "arabic is reachable only through a stored choice" {
+    let c = Catalog.new(Locale.EnUs)
+    c.set(Locale.EnUs, "hi", "hi")
+    c.set(Locale.Ar, "hi", "\u{627}\u{647}\u{644}\u{627}")
+    // no stored choice and an english client: english
+    let ctx = Interaction.from_codes("en-US", "en-US")
+    assert resolve(c, Prefs { default: Locale.EnUs }, ctx) == Locale.EnUs
+    // an arabic client cannot be detected, discord never sends "ar"
+    assert Locale.from_code("ar") == .Some(Locale.Ar)
+    assert Interaction.from_codes("ar", "").locale == .Some(Locale.Ar)
+    // but the stored choice wins
+    let picked = Prefs { user: .Some(Locale.Ar), default: Locale.EnUs }
+    assert resolve(c, picked, ctx) == Locale.Ar
+}
+
+test "the resolver walks user then guild then client then guild locale" {
+    let c = Catalog.new(Locale.EnUs)
+    c.set(Locale.EnUs, "hi", "hi")
+    c.set(Locale.De, "hi", "hallo")
+    c.set(Locale.Fr, "hi", "salut")
+    let ctx = Interaction.from_codes("fr", "de")
+    assert resolve(c, Prefs { user: .Some(Locale.De), default: Locale.EnUs }, ctx) == Locale.De
+    assert resolve(c, Prefs { guild: .Some(Locale.Fr), default: Locale.EnUs }, ctx) == Locale.Fr
+    assert resolve(c, Prefs { default: Locale.EnUs }, ctx) == Locale.Fr
+    assert resolve(c, Prefs { default: Locale.EnUs }, Interaction.from_codes("", "de")) == Locale.De
+    assert resolve(c, Prefs { default: Locale.EnUs }, Interaction.from_codes("", "")) == Locale.EnUs
+}
+
+test "the resolver skips a language the catalog does not have" {
+    let c = Catalog.new(Locale.EnUs)
+    c.set(Locale.EnUs, "hi", "hi")
+    let ctx = Interaction.from_codes("de", "fr")
+    assert resolve(c, Prefs { default: Locale.EnUs }, ctx) == Locale.EnUs
+}
+
+test "the resolver uses discord fallback before giving up" {
+    let c = Catalog.new(Locale.EnUs)
+    c.set(Locale.EnGb, "hi", "hi from gb")
+    c.set(Locale.EnUs, "other", "x")
+    // en-US has something, so it wins outright
+    assert resolve(c, Prefs { default: Locale.EnUs }, Interaction.from_codes("en-US", "")) == Locale.EnUs
+    // with no en-US text at all, discord's own fallback takes the en-GB one
+    let only_gb = Catalog.new(Locale.EnUs)
+    only_gb.set(Locale.EnGb, "hi", "hi from gb")
+    only_gb.set(Locale.EsEs, "other", "x")
+    assert resolve(only_gb, Prefs { default: Locale.EnUs }, Interaction.from_codes("en-US", "")) == Locale.EnGb
+}
+
+test "a command becomes the json discord expects" {
+    let n = Text.of("help")
+    n.set(Locale.De, "hilfe")
+    let d = Text.of("show help")
+    d.set(Locale.De, "hilfe anzeigen")
+    let c = Command.of(n, d)
+    assert Command.to_json(c) == "{\"name\":\"help\",\"description\":\"show help\",\"name_localizations\":{\"de\":\"hilfe\"},\"description_localizations\":{\"de\":\"hilfe anzeigen\"}}"
+}
+
+test "arabic never reaches a discord dictionary" {
+    let n = Text.of("help")
+    n.set(Locale.Ar, "\u{645}\u{633}\u{627}\u{639}\u{62f}\u{629}")
+    let d = Text.of("show help")
+    let c = Command.of(n, d)
+    let json = Command.to_json(c)
+    assert !json.contains("\"ar\"")
+    assert json.contains("\"name\":\"help\"")
+}
+
+test "a command built from a catalog carries its translations" {
+    let c = Catalog.new(Locale.EnUs)
+    c.set(Locale.EnUs, "help.name", "help")
+    c.set(Locale.EnUs, "help.desc", "show the commands")
+    c.set(Locale.De, "help.name", "hilfe")
+    c.set(Locale.De, "help.desc", "zeigt die befehle")
+    c.set(Locale.Ar, "help.name", "\u{645}\u{633}\u{627}\u{639}\u{62f}\u{629}")
+    let cmd = Command.from_catalog(c, "help.name", "help.desc")
+    let json = Command.to_json(cmd)
+    assert json.contains("\"name\":\"help\"")
+    // the default locale is included on purpose: discord's docs warn that a
+    // missing default key makes users fall back to another locale's text
+    assert json.contains("\"name_localizations\":{\"de\":\"hilfe\",\"en-US\":\"help\"}")
+    assert !json.contains("\"ar\"")
+    assert cmd.name.len() == 3
+}
+
+test "options carry their type and required flag" {
+    let n = Text.of("ping")
+    let d = Text.of("ping someone")
+    let c = Command.of(n, d)
+    let on = Text.of("target")
+    let od = Text.of("who to ping")
+    c.options.push(CommandOption.of(on, od, OptionKind.User, true))
+    let json = Command.to_json(c)
+    assert json.contains("\"type\":6")
+    assert json.contains("\"required\":true")
+    assert json.contains("\"options\":[{\"name\":\"target\"")
+}
+
+test "a bad command reports every problem at once" {
+    let n = Text.of("Help")
+    let d = Text.of("")
+    let c = Command.of(n, d)
+    let found = Command.problems(c)
+    assert found.contains(Problem.NameNotLowercase)
+    assert found.contains(Problem.DescriptionEmpty)
+}
+
+test "a good command has no problems" {
+    let n = Text.of("help")
+    let d = Text.of("show the commands")
+    let c = Command.of(n, d)
+    assert Command.problems(c).is_empty()
+}
+
+test "names lower correctly" {
+    assert lower("HELP") == "help"
+    assert lower("help") == "help"
+    assert lower("Help Me") == "help me"
+    assert lower("") == ""
+}
+
+test "the example in the readme actually works" {
+    let c = example_catalog()
+    let cmd = example_command(c)
+    let json = Command.to_json(cmd)
+    assert json.contains("\"name\":\"ping\"")
+    assert json.contains("\"de\":\"prufe ob der bot lebt\"")
+    assert !json.contains("\"ar\"")
+    assert example_reply(c, Locale.Ar, 12) == "\u{628}\u{648}\u{646}\u{62c} \u{641}\u{64a} 12 \u{645}\u{644}\u{644}\u{64a}"
+    assert example_reply(c, Locale.EnUs, 12) == "pong in 12ms"
+    assert example_servers(c, Locale.Ar, 2) == "\u{633}\u{631}\u{641}\u{631}\u{627}\u{646}"
+    assert example_servers(c, Locale.EnUs, 2) == "2 servers"
+}
+
+test "the example resolver sends an arabic speaker to arabic only when stored" {
+    let c = example_catalog()
+    let ctx = Interaction.from_codes("de", "de")
+    assert resolve(c, Prefs { default: Locale.EnUs }, ctx) == Locale.De
+    let stored = Prefs { user: .Some(Locale.Ar), default: Locale.EnUs }
+    assert resolve(c, stored, ctx) == Locale.Ar
+}

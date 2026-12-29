@@ -1,0 +1,252 @@
+namespace discord_i18n
+
+/// One value to fill into a message, by the name used in the template.
+pub struct Arg {
+    pub name: str,
+    pub value: str,
+}
+
+pub fn Arg.of(name: str, value: str) -> Arg {
+    Arg { name: name.clone(), value: value.clone() }
+}
+
+const SEP: str = "\u{1}"
+const SEP2: str = "\u{2}"
+
+/// A set of messages, in one language or several.
+///
+/// The default locale is what you get when a translation is missing, so a
+/// catalog with only the default filled in still works.
+pub struct Catalog {
+    priv default: Locale,
+    priv texts: Map<str, str>,
+    priv forms: Map<str, str>,
+    priv covered: Map<str, bool>,
+}
+
+pub fn Catalog.new(default: Locale) -> Catalog {
+    Catalog {
+        default,
+        texts: Map.new<str, str>(),
+        forms: Map.new<str, str>(),
+        covered: Map.new<str, bool>(),
+    }
+}
+
+pub fn Catalog.default_locale(c: Catalog) -> Locale {
+    c.default
+}
+
+fn slot(l: Locale, key: str) -> str {
+    "${l.code()}${SEP}${key}"
+}
+
+/// Add one message.
+pub fn Catalog.set(mut c: Catalog, l: Locale, key: str, text: str) {
+    c.texts.insert(slot(l, key), text.clone())
+    c.covered.insert(l.code(), true)
+}
+
+/// Add the forms a message takes for a count.
+pub fn Catalog.set_forms(mut c: Catalog, l: Locale, key: str, forms: Forms) {
+    if !forms.zero.is_empty() {
+        c.forms.insert("${slot(l, key)}${SEP2}zero", forms.zero.clone())
+    }
+    if !forms.one.is_empty() {
+        c.forms.insert("${slot(l, key)}${SEP2}one", forms.one.clone())
+    }
+    if !forms.two.is_empty() {
+        c.forms.insert("${slot(l, key)}${SEP2}two", forms.two.clone())
+    }
+    if !forms.few.is_empty() {
+        c.forms.insert("${slot(l, key)}${SEP2}few", forms.few.clone())
+    }
+    if !forms.many.is_empty() {
+        c.forms.insert("${slot(l, key)}${SEP2}many", forms.many.clone())
+    }
+    c.forms.insert("${slot(l, key)}${SEP2}other", forms.other.clone())
+    c.covered.insert(l.code(), true)
+}
+
+/// Whether the catalog has anything at all in this language.
+pub fn Catalog.covers(c: Catalog, l: Locale) -> bool {
+    c.covered.contains(l.code())
+}
+
+/// Whether the catalog has this exact message in this exact language.
+pub fn Catalog.has(c: Catalog, l: Locale, key: str) -> bool {
+    c.texts.contains(slot(l, key))
+}
+
+fn raw(c: Catalog, l: Locale, key: str) -> Option<str> {
+    if c.texts.lookup(slot(l, key)) is .Some(v) {
+        return .Some(v.clone())
+    }
+    .None
+}
+
+fn form_name(cat: Plural) -> str {
+    match cat {
+        Plural.Zero => "zero",
+        Plural.One => "one",
+        Plural.Two => "two",
+        Plural.Few => "few",
+        Plural.Many => "many",
+        Plural.Other => "other",
+    }
+}
+
+fn raw_form(c: Catalog, l: Locale, key: str, cat: Plural) -> Option<str> {
+    if c.forms.lookup("${slot(l, key)}${SEP2}${form_name(cat)}") is .Some(v) {
+        return .Some(v.clone())
+    }
+    .None
+}
+
+/// The message in this language, trying Discord's own fallback and then the
+/// catalog's default language before giving up.
+pub fn Catalog.lookup(c: Catalog, l: Locale, key: str) -> Option<str> {
+    if raw(c, l, key) is .Some(v) {
+        return .Some(v)
+    }
+    if l.fallback() is .Some(f) {
+        if raw(c, f, key) is .Some(v) {
+            return .Some(v)
+        }
+    }
+    raw(c, c.default, key)
+}
+
+/// The message in this language, or the key itself when it is missing, so a
+/// gap shows up in the output instead of disappearing.
+pub fn Catalog.text(c: Catalog, l: Locale, key: str) -> str {
+    c.lookup(l, key) ?? key.clone()
+}
+
+/// Fill a message in and substitute its arguments.
+pub fn Catalog.render(c: Catalog, l: Locale, key: str, args: Vec<Arg>) -> str {
+    fill(c.text(l, key), args)
+}
+
+/// The right plural form for `n`, with `{n}` already filled in.
+///
+/// Arabic picks between six forms here, which is the whole point: 0 is not
+/// "other", 2 has its own word, and 11 does not take the same form as 3.
+pub fn Catalog.render_plural(c: Catalog, l: Locale, key: str, n: i64, args: Vec<Arg>) -> str {
+    let cat = l.plural_of(n)
+    let all = Vec.new<Arg>()
+    for a in args {
+        all.push(Arg { name: a.name.clone(), value: a.value.clone() })
+    }
+    all.push(Arg.of("n", std.text.show(n)))
+    let template = pick_plural(c, l, key, cat) ?? c.text(l, key)
+    fill(template, all)
+}
+
+fn pick_plural(c: Catalog, l: Locale, key: str, cat: Plural) -> Option<str> {
+    if raw_form(c, l, key, cat) is .Some(v) {
+        return .Some(v)
+    }
+    if raw_form(c, l, key, Plural.Other) is .Some(v) {
+        return .Some(v)
+    }
+    if l.fallback() is .Some(f) {
+        if raw_form(c, f, key, cat) is .Some(v) {
+            return .Some(v)
+        }
+        if raw_form(c, f, key, Plural.Other) is .Some(v) {
+            return .Some(v)
+        }
+    }
+    raw_form(c, c.default, key, cat)
+}
+
+/// Every language that has this message, in code order.
+pub fn Catalog.locales_for(c: Catalog, key: str) -> Vec<Locale> {
+    let out = Vec.new<Locale>()
+    for l in Locale.all() {
+        if c.has(l, key) {
+            out.push(l)
+        }
+    }
+    out
+}
+
+/// The dictionary Discord wants for one field: locale code to text, for the
+/// languages Discord accepts. Arabic is never in here, because Discord has no
+/// Arabic locale to send it to.
+pub fn Catalog.discord_map(c: Catalog, key: str) -> Map<str, str> {
+    let out = Map.new<str, str>()
+    for l in Locale.all() {
+        if l.discord_key() is .Some(code) {
+            if raw(c, l, key) is .Some(v) {
+                out.insert(code, v)
+            }
+        }
+    }
+    out
+}
+
+/// Substitute `{name}` placeholders. Braces are ASCII, so this never splits a
+/// multi-byte character.
+pub fn fill(template: str, args: Vec<Arg>) -> str {
+    if args.is_empty() {
+        return template.clone()
+    }
+    let out = ""
+    let i: u64 = 0
+    let start: u64 = 0
+    while i < template.len() {
+        if template.byte(i) == 123 {
+            if find_close(template, i + 1) is .Some(j) {
+                let name = template[i + 1..j]
+                out.push(template[start..i])
+                if arg_value(args, name) is .Some(v) {
+                    out.push(v)
+                } else {
+                    out.push(template[i..j + 1])
+                }
+                i = j + 1
+                start = i
+                continue()
+            }
+        }
+        i += 1
+    }
+    out.push(template[start..template.len()])
+    out
+}
+
+fn find_close(s: str, from: u64) -> Option<u64> {
+    let i = from
+    while i < s.len() {
+        if s.byte(i) == 125 {
+            return .Some(i)
+        }
+        i += 1
+    }
+    .None
+}
+
+fn arg_value(args: Vec<Arg>, name: str) -> Option<str> {
+    for a in args {
+        if a.name == name {
+            return .Some(a.value.clone())
+        }
+    }
+    .None
+}
+
+/// The forms a message takes for a count.
+///
+/// `other` is required and every other form is optional, so a language that
+/// only needs one form writes `Forms { other: "..." }` and Arabic writes the
+/// ones it uses.
+pub struct Forms {
+    pub zero: str = "",
+    pub one: str = "",
+    pub two: str = "",
+    pub few: str = "",
+    pub many: str = "",
+    pub other: str,
+}

@@ -1,0 +1,54 @@
+namespace discord_i18n
+
+/// A catalog the way a real bot would build one: English as the default,
+/// German for Discord's command list, and Arabic for the replies.
+///
+/// Arabic never reaches Discord's command list, because Discord has no Arabic
+/// locale. It reaches the person in the reply, which is the part you control.
+pub fn example_catalog() -> Catalog {
+    let c = Catalog.new(Locale.EnUs)
+
+    c.set(Locale.EnUs, "ping.name", "ping")
+    c.set(Locale.EnUs, "ping.desc", "check that the bot is alive")
+    c.set(Locale.EnUs, "ping.reply", "pong in {ms}ms")
+
+    c.set(Locale.De, "ping.name", "ping")
+    c.set(Locale.De, "ping.desc", "prufe ob der bot lebt")
+    c.set(Locale.De, "ping.reply", "pong in {ms}ms")
+
+    c.set(Locale.Ar, "ping.name", "\u{628}\u{64a}\u{646}\u{62c}")
+    c.set(Locale.Ar, "ping.desc", "\u{627}\u{62a}\u{623}\u{643}\u{62f} \u{625}\u{646} \u{627}\u{644}\u{628}\u{648}\u{62a} \u{634}\u{63a}\u{627}\u{644}")
+    c.set(Locale.Ar, "ping.reply", "\u{628}\u{648}\u{646}\u{62c} \u{641}\u{64a} {ms} \u{645}\u{644}\u{644}\u{64a}")
+
+    c.set_forms(Locale.Ar, "server.count", Forms {
+        zero: "\u{645}\u{641}\u{64a}\u{634} \u{633}\u{631}\u{641}\u{631}\u{627}\u{62a}",
+        one: "\u{633}\u{631}\u{641}\u{631} \u{648}\u{627}\u{62d}\u{62f}",
+        two: "\u{633}\u{631}\u{641}\u{631}\u{627}\u{646}",
+        few: "{n} \u{633}\u{631}\u{641}\u{631}\u{627}\u{62a}",
+        many: "{n} \u{633}\u{631}\u{641}\u{631}",
+        other: "{n} \u{633}\u{631}\u{641}\u{631}",
+    })
+    c.set_forms(Locale.EnUs, "server.count", Forms {
+        one: "{n} server",
+        other: "{n} servers",
+    })
+    c
+}
+
+/// The command a bot would register, built from the catalog above.
+pub fn example_command(c: Catalog) -> Command {
+    Command.from_catalog(c, "ping.name", "ping.desc")
+}
+
+/// What the bot says back, in the language the resolver picked.
+pub fn example_reply(c: Catalog, who: Locale, ms: i64) -> str {
+    let args = Vec.new<Arg>()
+    args.push(Arg.of("ms", std.text.show(ms)))
+    c.render(who, "ping.reply", args)
+}
+
+/// How many servers, in the right plural form.
+pub fn example_servers(c: Catalog, who: Locale, n: i64) -> str {
+    let none = Vec.new<Arg>()
+    c.render_plural(who, "server.count", n, none)
+}

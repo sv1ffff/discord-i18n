@@ -1,0 +1,247 @@
+namespace discord_i18n
+
+/// A command name or description, plus the same text in other languages.
+pub struct Text {
+    priv value: str,
+    priv by_locale: Map<str, str>,
+}
+
+pub fn Text.of(value: str) -> Text {
+    Text { value: value.clone(), by_locale: Map.new<str, str>() }
+}
+
+pub fn Text.set(mut t: Text, l: Locale, v: str) {
+    t.by_locale.insert(l.code(), v.clone())
+}
+
+pub fn Text.value(t: Text) -> str {
+    t.value.clone()
+}
+
+pub fn Text.len(t: Text) -> u64 {
+    t.by_locale.len()
+}
+
+/// The dictionary Discord wants, in code order so the output is stable.
+/// Arabic is skipped here on purpose: Discord has no Arabic locale.
+pub fn Text.discord_map(t: Text) -> Map<str, str> {
+    let out = Map.new<str, str>()
+    for l in Locale.all() {
+        if l.discord_key() is .Some(code) {
+            if t.by_locale.lookup(code) is .Some(v) {
+                out.insert(code, v.clone())
+            }
+        }
+    }
+    out
+}
+
+/// The type of a command option, as Discord numbers them.
+@derive(Copy, Eq, Show)
+pub enum OptionKind {
+    SubCommand,
+    SubCommandGroup,
+    Str,
+    Integer,
+    Boolean,
+    User,
+    Channel,
+    Role,
+    Mentionable,
+    Number,
+    Attachment,
+}
+
+pub fn OptionKind.code(k: OptionKind) -> u64 {
+    match k {
+        OptionKind.SubCommand => 1,
+        OptionKind.SubCommandGroup => 2,
+        OptionKind.Str => 3,
+        OptionKind.Integer => 4,
+        OptionKind.Boolean => 5,
+        OptionKind.User => 6,
+        OptionKind.Channel => 7,
+        OptionKind.Role => 8,
+        OptionKind.Mentionable => 9,
+        OptionKind.Number => 10,
+        OptionKind.Attachment => 11,
+    }
+}
+
+/// One option on a command.
+pub struct CommandOption {
+    pub name: Text,
+    pub description: Text,
+    pub kind: OptionKind,
+    pub required: bool,
+}
+
+pub fn CommandOption.of(name: Text, description: Text, kind: OptionKind, required: bool) -> CommandOption {
+    CommandOption { name: name.clone(), description: description.clone(), kind, required }
+}
+
+/// A slash command, ready to send to Discord.
+pub struct Command {
+    pub name: Text,
+    pub description: Text,
+    pub options: Vec<CommandOption>,
+}
+
+pub fn Command.of(name: Text, description: Text) -> Command {
+    Command { name: name.clone(), description: description.clone(), options: Vec.new<CommandOption>() }
+}
+
+/// Build a command straight out of a catalog, so the translations you already
+/// wrote become Discord's localization dictionaries.
+pub fn Command.from_catalog(c: Catalog, name_key: str, description_key: str) -> Command {
+    let name = Text.of(c.text(c.default_locale(), name_key))
+    for l in Locale.all() {
+        if c.has(l, name_key) {
+            name.set(l, c.text(l, name_key))
+        }
+    }
+    let description = Text.of(c.text(c.default_locale(), description_key))
+    for l in Locale.all() {
+        if c.has(l, description_key) {
+            description.set(l, c.text(l, description_key))
+        }
+    }
+    Command.of(name, description)
+}
+
+fn dict(t: Text) -> str {
+    let out = "{"
+    let first = true
+    for l in Locale.all() {
+        if l.discord_key() is .Some(code) {
+            if t.by_locale.lookup(code) is .Some(v) {
+                if !first {
+                    out.push(",")
+                }
+                out.push(std.json.encode(code))
+                out.push(":")
+                out.push(std.json.encode(v))
+                first = false
+            }
+        }
+    }
+    out.push("}")
+    out
+}
+
+/// The JSON for this command's name and description, ready to POST.
+pub fn Command.to_json(c: Command) -> str {
+    let out = "{"
+    out.push("\"name\":")
+    out.push(std.json.encode(c.name.value()))
+    out.push(",\"description\":")
+    out.push(std.json.encode(c.description.value()))
+    if c.name.len() > 0 {
+        out.push(",\"name_localizations\":")
+        out.push(dict(c.name))
+    }
+    if c.description.len() > 0 {
+        out.push(",\"description_localizations\":")
+        out.push(dict(c.description))
+    }
+    if !c.options.is_empty() {
+        out.push(",\"options\":[")
+        let first = true
+        for o in c.options {
+            if !first {
+                out.push(",")
+            }
+            first = false
+            out.push("{\"name\":")
+            out.push(std.json.encode(o.name.value()))
+            out.push(",\"description\":")
+            out.push(std.json.encode(o.description.value()))
+            out.push(",\"type\":")
+            out.push(std.text.show(o.kind.code()))
+            out.push(",\"required\":")
+            out.push(if o.required { "true" } else { "false" })
+            if o.name.len() > 0 {
+                out.push(",\"name_localizations\":")
+                out.push(dict(o.name))
+            }
+            if o.description.len() > 0 {
+                out.push(",\"description_localizations\":")
+                out.push(dict(o.description))
+            }
+            out.push("}")
+        }
+        out.push("]")
+    }
+    out.push("}")
+    out
+}
+
+/// Something Discord would refuse.
+@derive(Copy, Eq, Show)
+pub enum Problem {
+    NameTooShort,
+    NameTooLong,
+    NameNotLowercase,
+    DescriptionEmpty,
+    DescriptionTooLong,
+    TooManyOptions,
+    OptionNameTooLong,
+    OptionDescriptionTooLong,
+}
+
+/// Check the limits Discord enforces, so a bad command fails in a test
+/// instead of in a 400 from the API.
+pub fn Command.problems(c: Command) -> Vec<Problem> {
+    let out = Vec.new<Problem>()
+    let name = c.name.value()
+    if name.is_empty() {
+        out.push(Problem.NameTooShort)
+    }
+    if name.len() > 32 {
+        out.push(Problem.NameTooLong)
+    }
+    if name != lower(name) {
+        out.push(Problem.NameNotLowercase)
+    }
+    let desc = c.description.value()
+    if desc.is_empty() {
+        out.push(Problem.DescriptionEmpty)
+    }
+    if desc.len() > 100 {
+        out.push(Problem.DescriptionTooLong)
+    }
+    if c.options.len() > 25 {
+        out.push(Problem.TooManyOptions)
+    }
+    for o in c.options {
+        if o.name.value().len() > 32 {
+            out.push(Problem.OptionNameTooLong)
+        }
+        if o.description.value().len() > 100 {
+            out.push(Problem.OptionDescriptionTooLong)
+        }
+    }
+    out
+}
+
+/// Discord requires command names to be lowercase, and rejects anything else.
+pub fn lower(s: str) -> str {
+    let out = ""
+    let owned = std.bytes.of_str(s)
+    let raw = owned.view_of()
+    for i in 0..raw.len() {
+        let b = raw[i]
+        if b >= 65 && b <= 90 {
+            out.push(ascii_byte(b + 32))
+        } else {
+            out.push(ascii_byte(b))
+        }
+    }
+    out
+}
+
+fn ascii_byte(b: u8) -> str {
+    let one = std.bytes.Bytes.new()
+    one.push_byte(b)
+    one.to_str() ?? ""
+}

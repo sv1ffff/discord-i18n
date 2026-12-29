@@ -1,0 +1,72 @@
+namespace discord_i18n
+
+/// U+2066 LEFT-TO-RIGHT ISOLATE
+pub const LRI: str = "\u{2066}"
+/// U+2067 RIGHT-TO-LEFT ISOLATE
+pub const RLI: str = "\u{2067}"
+/// U+2068 FIRST-STRONG ISOLATE
+pub const FSI: str = "\u{2068}"
+/// U+2069 POP DIRECTIONAL ISOLATE
+pub const PDI: str = "\u{2069}"
+
+/// Wrap text so it keeps its own direction inside a message of the other one.
+///
+/// A Discord message that mixes Arabic and Latin, or an Arabic name inside an
+/// English sentence, renders with the pieces in the wrong order unless the
+/// run is isolated. These four functions do that.
+pub fn isolate_rtl(s: str) -> str { "${RLI}${s}${PDI}" }
+
+/// Wrap text that reads left to right.
+pub fn isolate_ltr(s: str) -> str { "${LRI}${s}${PDI}" }
+
+/// Wrap text whose direction should follow its first strong character.
+pub fn isolate_auto(s: str) -> str { "${FSI}${s}${PDI}" }
+
+/// Whether the text contains a character from a right-to-left script.
+pub fn has_rtl(s: str) -> bool {
+    for c in s.chars() {
+        if (c >= 1536 && c <= 1791) || (c >= 1872 && c <= 1919) || (c >= 1424 && c <= 1535) || (c >= 64336 && c <= 65023) || (c >= 65136 && c <= 65279) {
+            return true
+        }
+    }
+    false
+}
+
+/// Replace the ASCII digits in the text with Arabic-Indic ones, ٠ to ٩.
+///
+/// Arabic text often reads better with Arabic-Indic digits, and Discord does
+/// not do this for you. Everything that is not an ASCII digit is copied
+/// unchanged, so this is safe on any language.
+pub fn to_arabic_digits(s: str) -> str {
+    let out = std.bytes.Bytes.new()
+    let owned = std.bytes.of_str(s)
+    let raw = owned.view_of()
+    for i in 0..raw.len() {
+        let b = raw[i]
+        if b >= 48 && b <= 57 {
+            out.push_byte(217)
+            out.push_byte(160 + (b - 48))
+        } else {
+            out.push_byte(b)
+        }
+    }
+    out.to_str() ?? s.clone()
+}
+
+/// Replace Arabic-Indic digits with ASCII ones.
+pub fn to_ascii_digits(s: str) -> str {
+    let out = std.bytes.Bytes.new()
+    let owned = std.bytes.of_str(s)
+    let raw = owned.view_of()
+    let i: u64 = 0
+    while i < raw.len() {
+        if raw[i] == 217 && i + 1 < raw.len() && raw[i + 1] >= 160 && raw[i + 1] <= 169 {
+            out.push_byte(48 + (raw[i + 1] - 160))
+            i += 2
+            continue()
+        }
+        out.push_byte(raw[i])
+        i += 1
+    }
+    out.to_str() ?? s.clone()
+}

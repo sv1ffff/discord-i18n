@@ -1,0 +1,4 @@
+Package {
+    name: "discord_i18n"
+    version: "0.1.0"
+}
