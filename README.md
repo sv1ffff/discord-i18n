@@ -1,5 +1,7 @@
 # discord-i18n
 
+[![BloodPkg](https://bloodpkg.org/badge/sv1ffff/discord-i18n.svg)](https://bloodpkg.org/pkg/sv1ffff/discord-i18n/)
+
 Write one Discord slash command and let everyone read it in their own language,
 including Arabic, which Discord has no locale for.
 
